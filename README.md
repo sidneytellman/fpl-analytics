@@ -93,8 +93,98 @@ python -m http.server 8000 -d docs
 
 Then open http://localhost:8000.
 
+## Database
+
+Besides the CSV and JSON files, the project stores its data in a MySQL 8.4 database, fpl_analytics. The database holds teams, positions, players, gameweeks, fixtures and per-match player stats, plus managers and their player watchlists.
+
+Database files
+File	Contents
+schema.sql	All tables, data types, constraints, relations and the view v_player_value
+data.sql	Synthetic test data
+queries.sql	Example SQL queries, each with a comment explaining its purpose
+database-diagram.png	ER diagram
+reflektion.pdf	Reflection on architecture, normalisation, security and design choices
+src/	Application code, including the code that connects to MySQL
+
+ER diagram
+
+Requirements
+Docker Desktop
+Python 3.10+
+1. Create a .env file
+
+Create a file called .env in the project root. Docker uses it to set up MySQL, and the Python code uses it to connect:
+
+MYSQL_ROOT_PASSWORD=choose-a-root-password
+MYSQL_USER=fpl_admin
+MYSQL_PASSWORD=choose-a-password
+DB_HOST=127.0.0.1
+DB_PORT=3309
+DB_NAME=fpl_analytics
+
+Keep MYSQL_USER=fpl_admin: the view in schema.sql is created with fpl_admin as its owner. .env is listed in .gitignore, so passwords never end up in the repository.
+
+2. Start MySQL
+docker compose -f fpl-compose.yaml up -d
+
+This starts MySQL 8.4 in a container called fpl-mysql, creates the empty database fpl_analytics and the user from .env, and makes the server available on 127.0.0.1:3309. Wait about 20 seconds for it to finish starting.
+
+3. Load the schema and test data
+
+Copy the files into the container and import them. Run schema.sql before data.sql:
+
+docker cp schema.sql fpl-mysql:/tmp/schema.sql
+docker cp data.sql fpl-mysql:/tmp/data.sql
+docker exec fpl-mysql sh -c 'MYSQL_PWD=$MYSQL_PASSWORD mysql -u $MYSQL_USER fpl_analytics < /tmp/schema.sql'
+docker exec fpl-mysql sh -c 'MYSQL_PWD=$MYSQL_PASSWORD mysql -u $MYSQL_USER fpl_analytics < /tmp/data.sql'
+
+The commands read the username and password from the container itself, so you don't need to type them. They work the same in PowerShell, Command Prompt and bash.
+
+4. Run the example queries
+
+Connect to the database with DBeaver or another SQL client:
+
+Setting	Value
+Host	127.0.0.1
+Port	3309
+Database	fpl_analytics
+User	fpl_admin
+Password	MYSQL_PASSWORD from .env
+
+Open queries.sql and run the queries one at a time. The last block demonstrates INSERT, UPDATE and DELETE inside a transaction that ends with ROLLBACK, so it does not change the data.
+
+5. Run the application
+pip install -r requirements.txt
+python src/app.py
+
+app.py is a command-line program for FPL managers. Log in with a username from the managers table (run SELECT username FROM managers LIMIT 5; to find one), then choose from the menu:
+
+Search players by name, position and max price, sorted by price, total points or points per million, ten results per page
+My watchlist – the players you're following, with their points and notes
+Add to watchlist
+Edit note on a watchlisted player
+Remove from watchlist
+Team report – goals vs expected goals (xG) for every team
+
+All user input is sent to MySQL as query parameters, never pasted into the SQL string. The sort order can't be a parameter, so the user picks from a fixed list and only those exact strings reach the query.
+
+Python files that use the database
+File	Purpose
+src/db.py	Opens the MySQL connection using the settings in .env. Run it on its own to test the connection.
+src/app.py	The command-line program described above
+src/import_db.py	Fetches teams, gameweeks, players, fixtures and per-match stats from the FPL API and saves them in the database
+src/seed_users.py	Creates 30 synthetic managers (with Faker) and gives each a random watchlist
+Optional: build the data from the FPL API instead
+
+data.sql already contains a full set of data. To build it yourself with live data from the API, load only schema.sql in step 3 and then run:
+
+python src/import_db.py
+python src/seed_users.py
+
+import_db.py makes one request per player, so it takes a few minutes. Run it before seed_users.py, because the watchlists need players to exist. Don't run seed_users.py on a database that already has data.sql loaded, since the usernames would clash.
+
 ## Engineering
 
 - **Continuous integration.** Every push and pull request runs
   `.github/workflows/tests.yml`: linting with ruff, then the test suite.
-- **Tests.** `pytest` covers the data cleaning (`test_fetch.py`), the chart
+- **Tests.** `pytest` covers the data cleaning (`test_fetch.py`), and the charts.
