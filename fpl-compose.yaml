@@ -1,0 +1,18 @@
+name: fpl-analytics
+
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: fpl-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: fpl_analytics
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    ports:
+      - "127.0.0.1:3309:3306"
+    volumes:
+      - fpl_mysql_data:/var/lib/mysql
+
+volumes:
+  fpl_mysql_data:
