@@ -12,4 +12,4 @@ ruff==0.17.4
 
 mysql-connector-python==26.10.0
 python-dotenv==1.2.4
-faker==40.63.0
+faker==40.83.0
